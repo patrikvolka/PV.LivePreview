@@ -91,6 +91,12 @@ Open **Design → Content Definition → Content Types**, edit a content type an
 2. The server builds a **transient** content item from the posted data using the content type's display drivers – nothing is stored in the database – and renders it with the front-end theme.
 3. The rendered page is kept briefly in memory under a random, user-bound token and loaded by the preview `<iframe>` from `api/pv-live-preview/frame/{token}`. Because the document has its own URL (not `srcdoc`), it gets the site's Content Security Policy instead of the admin one.
 
+### Integration with other modules
+
+- **Analytics and tracking** – the preview is not counted as a visit. The request gets an `ITrackingConsentFeature` with `CanTrack = false`, so Google Analytics and Google Tag Manager from Orchard Core are not injected into the preview.
+- **Page filters of other modules** – the request is marked with `HttpContext.Items["PV.LivePreview.IsRendering"] = true` (constant `LivePreviewController.IsRenderingItemKey`). A module that injects something into every page (e.g. a cookie consent banner) can skip the preview by checking this key – no reference to this project is needed.
+- **Layers and widgets** – the preview goes through the same page filters as the site, so layer widgets (e.g. a footer) are shown too. The item's culture applies to the whole result, including layer rules with a culture condition.
+
 ### Security notes
 
 - The preview iframe uses `sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"`. The browser blocks form submissions (including `form.submit()`), navigation of the admin page and modal dialogs. `allow-same-origin` is kept on purpose – the theme's self-hosted fonts and the editor's access to the preview (scrolling, highlighting changes) depend on it. Preview scripts are therefore **not** isolated from the admin; only preview content you trust.

@@ -2,7 +2,9 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.Extensions.Localization;
 using OrchardCore.ContentManagement;
@@ -32,8 +34,17 @@ public class LivePreviewController(
     IUpdateModelAccessor updateModelAccessor,
     IServiceProvider serviceProvider,
     LivePreviewFrameStore frameStore,
-    IStringLocalizer<LivePreviewController> S) : Controller
+    IStringLocalizer<LivePreviewController> S) : Controller, IAsyncResultFilter
 {
+    /// <summary>
+    /// Značka požadavku, který vykresluje náhled. Moduly s vlastními filtry stránky
+    /// (např. consent banner) podle ní mohou náhled vynechat – stačí znát tento řetězec.
+    /// </summary>
+    public const string IsRenderingItemKey = "PV.LivePreview.IsRendering";
+
+    /// <summary>Kultura položky pro filtry výsledku (HttpContext.Items).</summary>
+    private const string PreviewCultureItemKey = "PV.LivePreview.Culture";
+
     /// <summary>
     /// Přijímá odeslaný editační formulář a vrací vyrenderované HTML.
     /// </summary>
@@ -131,7 +142,16 @@ public class LivePreviewController(
         if (culture != null)
         {
             Response.Headers[CultureHeader] = culture;
+
+            // Kultura pro filtry výsledku (např. podmínka Culture u vrstev) – viz OnResultExecutionAsync
+            HttpContext.Items[PreviewCultureItemKey] = culture;
         }
+
+        // Náhled prochází stejnými filtry stránky jako web (vrstvy, zdroje tématu),
+        // ale nesmí se počítat jako návštěva: filtry Google Analytics / Tag Manager
+        // respektují CanTrack a měřicí skripty do náhledu nevloží.
+        HttpContext.Features.Set<ITrackingConsentFeature>(new NoTrackingConsentFeature());
+        HttpContext.Items[IsRenderingItemKey] = true;
 
         // Vyrenderování obsahu pro frontend (Detail nebo Summary – jak položka vypadá ve výpisu)
         IShape model;
@@ -141,11 +161,25 @@ public class LivePreviewController(
         }
 
         ViewData[DisplayTypeViewDataKey] = displayType;
-        ViewResult view = View("Preview", model);
 
         // Výsledek se vykreslí do bufferu: HTML jde v odpovědi skriptu (porovnání verzí)
         // a zároveň se uloží pro načtení iframem přes URL (hlavička s tokenem).
-        return new FrameResult(view, culture, frameStore, GetUserKey());
+        return new FrameViewResult(View("Preview", model), frameStore, GetUserKey());
+    }
+
+    /// <summary>
+    /// Filtr výsledku tohoto controlleru (MVC ho spouští jako první, před globálními filtry).
+    /// Nastaví kulturu položky pro celé zpracování výsledku – tedy i pro globální filtry
+    /// jako LayerFilter, které vyhodnocují pravidla vrstev ještě před vykreslením view.
+    /// </summary>
+    [NonAction]
+    public async Task OnResultExecutionAsync(ResultExecutingContext context, ResultExecutionDelegate next)
+    {
+        var culture = context.HttpContext.Items[PreviewCultureItemKey] as string;
+        using (culture != null ? CultureScope.Create(culture, culture) : null)
+        {
+            await next();
+        }
     }
 
     /// <summary>
@@ -251,39 +285,65 @@ public class LivePreviewController(
     }
 
     /// <summary>
-    /// Spustí vnitřní výsledek (Razor view) – případně v kultuře položky – do bufferu,
-    /// uloží HTML do LivePreviewFrameStore, přidá hlavičku s tokenem a HTML odešle.
-    /// Razor view se vykresluje až po návratu z akce, kultura nastavená v akci by se
-    /// do něj nepřenesla – proto má vlastní CultureScope.
+    /// Vykreslí Razor view do bufferu, uloží HTML do LivePreviewFrameStore, přidá hlavičku
+    /// s tokenem a HTML odešle. Je to ViewResult, aby na náhled zabraly filtry stránky
+    /// (LayerFilter přidává widgety vrstev jen k ViewResult / PageResult).
+    /// Kulturu položky nastavuje OnResultExecutionAsync controlleru.
     /// </summary>
-    private sealed class FrameResult(IActionResult inner, string? culture, LivePreviewFrameStore store, string userKey) : IActionResult
+    private sealed class FrameViewResult : ViewResult
     {
-        public async Task ExecuteResultAsync(ActionContext context)
+        private readonly LivePreviewFrameStore _store;
+        private readonly string _userKey;
+
+        public FrameViewResult(ViewResult view, LivePreviewFrameStore store, string userKey)
+        {
+            ViewName = view.ViewName;
+            ViewData = view.ViewData;
+            TempData = view.TempData;
+            ViewEngine = view.ViewEngine;
+            ContentType = view.ContentType;
+            StatusCode = view.StatusCode;
+            _store = store;
+            _userKey = userKey;
+        }
+
+        public override async Task ExecuteResultAsync(ActionContext context)
         {
             var response = context.HttpContext.Response;
             var originalBody = response.Body;
             await using var buffer = new MemoryStream();
 
-            using (culture != null ? CultureScope.Create(culture, culture) : null)
+            response.Body = buffer;
+            try
             {
-                response.Body = buffer;
-                try
-                {
-                    await inner.ExecuteResultAsync(context);
-                }
-                finally
-                {
-                    response.Body = originalBody;
-                }
+                await base.ExecuteResultAsync(context);
+            }
+            finally
+            {
+                response.Body = originalBody;
             }
 
             // ViewResult píše UTF-8 (text/html; charset=utf-8)
             var html = System.Text.Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
-            response.Headers[FrameHeader] = store.Store(userKey, html);
+            response.Headers[FrameHeader] = _store.Store(_userKey, html);
 
             buffer.Position = 0;
             await buffer.CopyToAsync(originalBody, context.HttpContext.RequestAborted);
         }
+    }
+
+    /// <summary>
+    /// Souhlas s měřením pro náhled: měřit se nesmí. Filtry Google Analytics a Tag Manager
+    /// v OrchardCore podle CanTrack měřicí skripty nevloží.
+    /// </summary>
+    private sealed class NoTrackingConsentFeature : ITrackingConsentFeature
+    {
+        public bool IsConsentNeeded => true;
+        public bool HasConsent => false;
+        public bool CanTrack => false;
+        public void GrantConsent() { }
+        public void WithdrawConsent() { }
+        public string CreateConsentCookie() => string.Empty;
     }
 
     private const string DefaultDisplayType = "Detail";

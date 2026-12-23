@@ -91,6 +91,12 @@ V **Vzhled → Definice obsahu → Typy obsahu** otevřete typ obsahu a nastavte
 2. Server z odeslaných dat sestaví **dočasnou** položku obsahu pomocí display driverů typu obsahu – do databáze se nic neukládá – a vykreslí ji frontendovým tématem.
 3. Vykreslená stránka se krátce uloží v paměti pod náhodným tokenem vázaným na uživatele a iframe náhledu ji načte z `api/pv-live-preview/frame/{token}`. Dokument má vlastní URL (ne `srcdoc`), a proto se na něj vztahuje Content Security Policy webu, ne administrace.
 
+### Spolupráce s ostatními moduly
+
+- **Měření návštěvnosti** – náhled se nepočítá jako návštěva. Požadavek dostane `ITrackingConsentFeature` s `CanTrack = false`, takže se do náhledu nevloží Google Analytics ani Google Tag Manager z Orchard Core.
+- **Filtry stránky jiných modulů** – požadavek je označený `HttpContext.Items["PV.LivePreview.IsRendering"] = true` (konstanta `LivePreviewController.IsRenderingItemKey`). Modul, který něco vkládá do každé stránky (např. lištu souhlasu s cookies), podle tohoto klíče náhled vynechá. Reference na tento projekt není potřeba.
+- **Vrstvy a widgety** – náhled prochází stejnými filtry stránky jako web, takže se zobrazí i widgety vrstev (např. patička). Kultura položky platí pro celé zpracování výsledku, včetně pravidel vrstev s podmínkou kultury.
+
 ### Bezpečnost
 
 - Iframe náhledu má `sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"`. Prohlížeč blokuje odeslání formulářů (včetně `form.submit()`), přesměrování administrace a modální okna. `allow-same-origin` zůstává záměrně – závisí na něm fonty hostované tématem a přístup editoru do náhledu (posun, zvýraznění změn). Skripty náhledu proto proti administraci izolované **nejsou**; zobrazujte v náhledu jen obsah, kterému důvěřujete.
