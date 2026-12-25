@@ -19,21 +19,35 @@
 	  <Description>OrchardCore modul, který integruje responzivní živý náhled přímo do editační stránky obsahu.</Description>
 
 	  <!-- Metadata pro GitHub / NuGet -->
+	  <!-- Předpona PV. je na nuget.org rezervovaná, ID balíčku se proto liší od názvu modulu -->
+	  <PackageId>PatrikVolka.OrchardCore.LivePreview</PackageId>
 	  <PackageLicenseExpression>MIT</PackageLicenseExpression>
 	  <PackageTags>orchardcore;orchard-core;cms;live-preview;preview;module</PackageTags>
+	  <!-- Anglický popis pro nuget.org (jinak by se použil Description) -->
+	  <PackageDescription>Responsive live preview for the Orchard Core content editor. Shows the content item rendered by your front-end theme while you type, on mobile, tablet, laptop and desktop sizes, next to the form or in a separate window.</PackageDescription>
+	  <PackageReadmeFile>PACKAGE.md</PackageReadmeFile>
+	  <PackageProjectUrl>https://github.com/patrikvolka/PV.LivePreview</PackageProjectUrl>
+	  <RepositoryUrl>https://github.com/patrikvolka/PV.LivePreview</RepositoryUrl>
+	  <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 
 	<ItemGroup>
 		<!-- Soubory repozitáře a interní poznámky – nepatří mezi assety modulu
 		     (OrchardCore.Module.Targets bere jako asset každý EmbeddedResource **\*) -->
-		<EmbeddedResource Remove="*.md;LICENSE;bundleconfig.json;.gitignore;.gitattributes;docs\**" />
-		<None Include="*.md;LICENSE;bundleconfig.json" />
+		<EmbeddedResource Remove="*.md;LICENSE;bundleconfig.json;.gitignore;.gitattributes;docs\**;build\**" />
+		<None Include="*.md;LICENSE;bundleconfig.json" Exclude="PACKAGE.md" />
+		<!-- README zobrazené na nuget.org -->
+		<None Include="PACKAGE.md" Pack="true" PackagePath="\" />
+		<!-- NuGet načítá jen build/<PackageId>.props; ten importuje soubor, kterým se modul registruje v hostitelské aplikaci -->
+		<None Remove="build\**" />
+		<None Include="build\$(PackageId).props" Pack="true" PackagePath="build\" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<!-- Minifikace CSS a JS při buildu podle bundleconfig.json (stejně jako PV.MyTheme).
-		     Vznikají *.min.css / *.min.js vedle zdrojových souborů ve wwwroot. -->
-		<PackageReference Include="BuildBundlerMinifier2022" Version="2.9.11" />
+		     Vznikají *.min.css / *.min.js vedle zdrojových souborů ve wwwroot.
+		     PrivateAssets: jen pro sestavení, nesmí být závislostí NuGet balíčku. -->
+		<PackageReference Include="BuildBundlerMinifier2022" Version="2.9.11" PrivateAssets="all" />
 		<!-- Atribut [Admin] pro stránku hromadného nastavení -->
 		<PackageReference Include="OrchardCore.Admin.Abstractions" Version="3.0.1" />
 		<PackageReference Include="OrchardCore.ContentManagement" Version="3.0.1" />

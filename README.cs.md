@@ -6,6 +6,8 @@ Modul pro [Orchard Core](https://orchardcore.net), který přidává responzivn�
 
 Náhled obsah nikdy neukládá ani nepublikuje.
 
+Návod pro administrátory je v [NAVOD.md](NAVOD.md).
+
 ![Editor obsahu s panelem živého náhledu vpravo](docs/editor-with-live-preview.jpg)
 
 ## Funkce
@@ -36,6 +38,14 @@ Verze modulu odpovídá verzi Orchard Core, pro kterou je sestavený.
 
 ## Instalace
 
+Z NuGetu:
+
+```shell
+dotnet add package PatrikVolka.OrchardCore.LivePreview
+```
+
+Pak pokračujte krokem 3 níže. Pokud chcete místo balíčku použít zdrojový kód:
+
 1. Naklonujte nebo zkopírujte tento repozitář do svého řešení s Orchard Core, např. vedle webového projektu.
 2. Přidejte projekt do řešení a odkažte se na něj z webového (hostitelského) projektu:
 
@@ -43,7 +53,7 @@ Verze modulu odpovídá verzi Orchard Core, pro kterou je sestavený.
    <ProjectReference Include="..\PV.LivePreview\PV.LivePreview.csproj" />
    ```
 
-3. Spusťte web a v **Konfigurace → Funkce** zapněte funkci **PV Live Preview** (kategorie *Content Management*).
+3. Spusťte web a v **Nástroje → Funkce** zapněte funkci **PV Live Preview** (kategorie *Content Management*).
 
 ## Nastavení
 
@@ -111,6 +121,21 @@ Všechny texty jsou lokalizovatelné. Český překlad je v `Localization/cs/PV.
 
 - CSS a JS se při buildu minifikují podle `bundleconfig.json` (balíček `BuildBundlerMinifier2022`). Upravujte vždy neminifikované soubory ve `wwwroot`, soubory `*.min.*` se přegenerují.
 - Orchard Core v režimu ladění prostředků (prostředí Development nebo **Nastavení → Obecné → Resource debug mode**) používá neminifikované soubory.
+
+### Vydání na nuget.org
+
+Pushnutí tagu `v<verze>` spustí `.github/workflows/publish.yml`, který modul zabalí a nahraje na nuget.org:
+
+```shell
+git tag v3.0.1.1
+git push origin v3.0.1.1
+```
+
+- Tag musí odpovídat `<Version>` v csproj, volitelně se čtvrtým číslem pro revizi balíčku. To se použije jen pro verzi balíčku; csproj, manifest a prostředky zůstávají na verzi Orchard Core.
+- Vydanou verzi nelze přepsat. Pro každé další vydání použijte vyšší čtvrté číslo.
+- ID balíčku je `PatrikVolka.OrchardCore.LivePreview`, protože předpona `PV.` je na nuget.org rezervovaná. Název sestavení i ID funkce zůstávají `PV.LivePreview`. Soubor `build/PatrikVolka.OrchardCore.LivePreview.props` registruje modul v hostitelské aplikaci, bez něj by se modul neobjevil ve Funkcích. Jeho název musí odpovídat ID balíčku.
+- Přihlášení zajišťuje Trusted Publishing na nuget.org (soubor workflow `publish.yml`) a secret repozitáře `NUGET_USER` se jménem profilu na nuget.org.
+- `PACKAGE.md` je README zobrazené na nuget.org. Odkazy a obrázky v něm musí být absolutní.
 
 ## Licence
 

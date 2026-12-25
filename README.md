@@ -6,6 +6,8 @@ An [Orchard Core](https://orchardcore.net) module that adds a responsive **live 
 
 The content is never saved or published by the preview.
 
+The administrator guide is in [GUIDE.md](GUIDE.md).
+
 ![Content editor with the live preview panel on the right](docs/editor-with-live-preview.jpg)
 
 ## Features
@@ -36,6 +38,14 @@ The module version follows the Orchard Core version it is built for.
 
 ## Installation
 
+From NuGet:
+
+```shell
+dotnet add package PatrikVolka.OrchardCore.LivePreview
+```
+
+Then continue with step 3 below. To use the source code instead:
+
 1. Clone or copy this repository into your Orchard Core solution, e.g. next to your web project.
 2. Add the project to the solution and reference it from your web (host) project:
 
@@ -43,7 +53,7 @@ The module version follows the Orchard Core version it is built for.
    <ProjectReference Include="..\PV.LivePreview\PV.LivePreview.csproj" />
    ```
 
-3. Run the site and enable the **PV Live Preview** feature in **Configuration → Features** (category *Content Management*).
+3. Run the site and enable the **PV Live Preview** feature in **Tools → Features** (category *Content Management*).
 
 ## Configuration
 
@@ -111,6 +121,21 @@ All texts are localizable. A Czech translation is included in `Localization/cs/P
 
 - CSS and JS are minified on build from `bundleconfig.json` (package `BuildBundlerMinifier2022`). Always edit the non-minified files in `wwwroot`; the `*.min.*` files are regenerated.
 - Orchard Core serves the non-minified files in resource debug mode (Development environment or **Settings → General → Resource debug mode**).
+
+### Publishing to nuget.org
+
+Pushing a tag `v<version>` runs `.github/workflows/publish.yml`, which packs the module and uploads it to nuget.org:
+
+```shell
+git tag v3.0.1.1
+git push origin v3.0.1.1
+```
+
+- The tag must match `<Version>` in the csproj, optionally with a fourth number for the package revision. Only the package version uses that number; the csproj, manifest and resources keep the Orchard Core version.
+- A published version cannot be overwritten. Use a higher fourth number for every further release.
+- The package ID is `PatrikVolka.OrchardCore.LivePreview`, because the `PV.` prefix is reserved on nuget.org. The assembly and the feature ID stay `PV.LivePreview`. `build/PatrikVolka.OrchardCore.LivePreview.props` registers the module in the host application; without it, the module would not appear in Features. Its name must match the package ID.
+- Sign-in uses nuget.org Trusted Publishing (workflow file `publish.yml`) and the repository secret `NUGET_USER` with the nuget.org profile name.
+- `PACKAGE.md` is the readme shown on nuget.org. Its links and images must be absolute.
 
 ## License
 
